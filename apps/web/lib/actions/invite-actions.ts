@@ -10,6 +10,7 @@ import { createAuditLog } from '@/lib/audit'
 import { sendEmail } from '@/lib/email/send'
 import { renderInviteEmail } from '@/lib/email/templates'
 import { hashPasswordSsha } from '@/lib/ldap/password'
+import { emailSchema } from '@/lib/schemas/email'
 import {
   createSyncEvent,
   dispatchDiscourseSyncAfterCommit,
@@ -24,7 +25,7 @@ export type InviteWithGroupsResult = {
 } | null
 
 const createInviteSchema = z.object({
-  email: z.string().email(),
+  email: emailSchema(),
   memberGroupIds: z.array(z.string().cuid()).min(1),
   ownerGroupIds: z.array(z.string().cuid()).optional(),
 })

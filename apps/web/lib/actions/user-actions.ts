@@ -15,6 +15,7 @@ import {
 import { createAuditLog } from '@/lib/audit'
 import { ADMIN_GROUP_SLUG, GROUPADMIN_GROUP_SLUG } from '@/lib/constants'
 import { hashPasswordSsha } from '@/lib/ldap/password'
+import { emailSchema } from '@/lib/schemas/email'
 import {
   createSyncEvent,
   dispatchDiscourseSyncAfterCommit,
@@ -39,7 +40,7 @@ const createUserSchema = z.object({
       /^[a-zA-Z0-9_-]+$/,
       'Username can only contain letters, numbers, underscores, and hyphens'
     ),
-  email: z.email('Invalid email address'),
+  email: emailSchema('Invalid email address'),
   password: z.string().min(8, 'Password must be at least 8 characters'),
   location: z.string().min(1, 'Location is required'),
   preferredLanguage: z.string().default('de'),
@@ -52,7 +53,7 @@ const createUserSchema = z.object({
 const updateUserSchema = z.object({
   id: z.string(),
   name: z.string().min(3).regex(NAME_REGEX).optional(),
-  email: z.email().optional(),
+  email: emailSchema().optional(),
   location: z.string().min(1).optional().nullable(),
   preferredLanguage: z.string().optional(),
   storageQuota: z.string().optional(),

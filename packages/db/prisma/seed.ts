@@ -133,7 +133,8 @@ async function importFromLdap(
   await prisma.$transaction(
     async (tx) => {
       for (const u of ldapUsers) {
-        const email = (u.mail ?? '').trim() || `${u.uid}@ldap-import.local`
+        // Lowercase: better-auth lowercases before its case-sensitive email lookup.
+        const email = ((u.mail ?? '').trim() || `${u.uid}@ldap-import.local`).toLowerCase()
         const name = (u.cn ?? u.uid ?? 'Unknown').trim()
         const username = u.uid.trim()
         const uidNum = u.uidNumber ? Number.parseInt(u.uidNumber, 10) : undefined
@@ -436,7 +437,7 @@ async function bootstrapLdap(
 }
 
 async function main() {
-  const adminEmail = process.env.ADMIN_EMAIL
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase()
   const adminPassword = process.env.ADMIN_PASSWORD
   const adminName = process.env.ADMIN_NAME ?? 'Admin'
   const adminUsername = process.env.ADMIN_USERNAME ?? 'admin'
@@ -983,7 +984,7 @@ async function importJsonData(prisma: PrismaClient) {
             await prisma.invite.create({
               data: {
                 token,
-                email: mail,
+                email: String(mail).trim().toLowerCase(),
                 createdById,
                 memberGroups: {
                   create: memberGroups.map((g) => ({ groupId: g.id })),
