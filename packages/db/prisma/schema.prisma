@@ -405,6 +405,8 @@ enum SyncStatus {
   COMPLETED
   FAILED
   RETRYING
+  // A failed event that a later retry replaced with a fresh one.
+  SUPERSEDED
 }
 
 model SyncEvent {

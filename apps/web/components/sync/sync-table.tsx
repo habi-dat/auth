@@ -34,6 +34,7 @@ function statusVariant(
     case 'RETRYING':
       return 'secondary'
     case 'PROCESSING':
+    case 'SUPERSEDED':
       return 'outline'
     default:
       return 'secondary'

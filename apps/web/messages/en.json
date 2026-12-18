@@ -225,7 +225,14 @@
     "lastError": "Error",
     "detailsTitle": "Sync details",
     "payload": "Payload",
-    "processedAt": "Processed"
+    "processedAt": "Processed",
+    "retryFailedLdap": "Retry failed LDAP syncs ({count})",
+    "retryConfirmTitle": "Retry failed LDAP syncs?",
+    "retryConfirmDescription": "{count} failed LDAP entries will be replaced by one fresh sync per affected user and group, built from the current data. Passwords that never reached LDAP are sent again, and deletes are repeated only where no current user or group uses the entry. The failed entries are marked SUPERSEDED.",
+    "retryConfirm": "Retry",
+    "retryQueuedTitle": "Syncs queued",
+    "retryQueued": "{users} users, {groups} groups and {deletes} deletes queued; {superseded} failed entries superseded.",
+    "retryError": "Retry failed"
   },
   "emailTemplates": {
     "invite": {

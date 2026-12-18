@@ -225,7 +225,14 @@
     "lastError": "Fehler",
     "detailsTitle": "Sync-Details",
     "payload": "Payload",
-    "processedAt": "Verarbeitet"
+    "processedAt": "Verarbeitet",
+    "retryFailedLdap": "Fehlgeschlagene LDAP-Syncs wiederholen ({count})",
+    "retryConfirmTitle": "Fehlgeschlagene LDAP-Syncs wiederholen?",
+    "retryConfirmDescription": "{count} fehlgeschlagene LDAP-Einträge werden durch je einen neuen Sync pro betroffener Benutzer*in und Gruppe ersetzt, auf Basis der aktuellen Daten. Passwörter, die nie im LDAP angekommen sind, werden erneut übertragen. Löschungen werden nur wiederholt, wenn keine aktuelle Benutzer*in oder Gruppe den Eintrag verwendet. Die fehlgeschlagenen Einträge werden als SUPERSEDED markiert.",
+    "retryConfirm": "Wiederholen",
+    "retryQueuedTitle": "Syncs eingereiht",
+    "retryQueued": "{users} Benutzer*innen, {groups} Gruppen und {deletes} Löschungen eingereiht; {superseded} fehlgeschlagene Einträge ersetzt.",
+    "retryError": "Wiederholen fehlgeschlagen"
   },
   "emailTemplates": {
     "invite": {

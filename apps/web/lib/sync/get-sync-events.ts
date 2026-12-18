@@ -58,3 +58,7 @@ export async function getSyncEvents(
     return { ...event, entityName }
   })
 }
+
+export function countFailedLdapSyncs(): Promise<number> {
+  return prisma.syncEvent.count({ where: { target: 'LDAP', status: 'FAILED' } })
+}
