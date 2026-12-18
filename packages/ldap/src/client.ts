@@ -45,6 +45,7 @@ const USER_SEARCH_ATTRIBUTES = [...USER_LIST_ATTRIBUTES, 'jpegPhoto']
 
 export class LdapService {
   private client: LdapClient | null = null
+  private connecting: Promise<LdapClient> | null = null
   private config: LdapConfig
 
   constructor(config: LdapConfig) {
@@ -60,8 +61,7 @@ export class LdapService {
   }
 
   async connect(): Promise<void> {
-    this.client = new LdapClient({ url: this.config.url })
-    await this.client.bind(this.config.bindDn, this.config.bindPassword)
+    await this.getClient()
   }
 
   async disconnect(): Promise<void> {
@@ -75,16 +75,40 @@ export class LdapService {
     }
   }
 
-  private ensureConnected(): LdapClient {
-    if (!this.client) {
-      throw new Error('LDAP client not connected')
+  /**
+   * Bound client. When the socket closed (LDAP restart, network drop),
+   * ldapjs-client reconnects on the next request without binding, so every
+   * request would run anonymously and OpenLDAP rejects writes with
+   * StrongAuthRequired. Open and bind a fresh client instead.
+   */
+  private async getClient(): Promise<LdapClient> {
+    if (this.client && !socketClosed(this.client)) return this.client
+    // Concurrent jobs share one reconnect, so none sends before the bind.
+    this.connecting ??= this.openClient().finally(() => {
+      this.connecting = null
+    })
+    return this.connecting
+  }
+
+  private async openClient(): Promise<LdapClient> {
+    const stale = this.client
+    this.client = null
+    if (stale) await stale.destroy().catch(() => {})
+
+    const client = new LdapClient({ url: this.config.url })
+    try {
+      await client.bind(this.config.bindDn, this.config.bindPassword)
+    } catch (err) {
+      await client.destroy().catch(() => {})
+      throw err
     }
-    return this.client
+    this.client = client
+    return client
   }
 
   /** Find user by uid (username) under usersDn. Returns null if not found or base DN missing. */
   async findUserByUsername(username: string): Promise<LdapUserEntry | null> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const filter = `(uid=${escapeLdapFilter(username)})`
     try {
       const results = await client.search(this.config.usersDn, {
@@ -103,7 +127,7 @@ export class LdapService {
 
   /** Find user by DN (base search). Use when ldapDn is known so lookup works after username change. Returns null if not found. */
   async findUserByDn(dn: string): Promise<LdapUserEntry | null> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     try {
       const results = await client.search(dn, {
         scope: 'base',
@@ -121,7 +145,7 @@ export class LdapService {
 
   /** Find user by exact cn under usersDn. Returns null if not found or more than one match. */
   async findUserByCn(cn: string): Promise<LdapUserEntry | null> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const filter = `(cn=${escapeLdapFilter(cn)})`
     try {
       const results = await client.search(this.config.usersDn, {
@@ -140,7 +164,7 @@ export class LdapService {
 
   /** Find group by cn (slug) under groupsDn. Returns null if not found or base DN missing. */
   async findGroupBySlug(slug: string): Promise<LdapGroupEntry | null> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const filter = `(cn=${escapeLdapFilter(slug)})`
     try {
       const results = await client.search(this.config.groupsDn, {
@@ -159,7 +183,7 @@ export class LdapService {
 
   /** List all user entries under usersDn (for LDAP import). */
   async listAllUsers(): Promise<LdapUserEntry[]> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     try {
       const results = await client.search(this.config.usersDn, {
         filter: '(objectClass=inetOrgPerson)',
@@ -176,7 +200,7 @@ export class LdapService {
 
   /** List all group entries under groupsDn (for LDAP import). Includes member and owner. */
   async listAllGroups(): Promise<LdapGroupEntry[]> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     try {
       const results = await client.search(this.config.groupsDn, {
         filter: '(objectClass=*)',
@@ -192,7 +216,7 @@ export class LdapService {
   }
 
   async createUser(data: CreateUserData): Promise<string> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const dn = `uid=${escapeDnComponent(data.username)},${this.config.usersDn}`
 
     // All attribute values sent as strings for schema compatibility (uidNumber/gidNumber
@@ -229,7 +253,7 @@ export class LdapService {
   }
 
   async updateUser(dn: string, data: UpdateUserData): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const changes: Array<{
       operation: 'replace' | 'delete'
       modification: Record<string, string | Buffer | string[]>
@@ -279,7 +303,7 @@ export class LdapService {
    * so the JPEG stays binary (see Change.fromObject / Attribute.addValue).
    */
   private async replaceJpegPhoto(dn: string, jpegPhoto: Buffer): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     try {
       await client.modify(dn, {
         operation: 'replace',
@@ -291,7 +315,7 @@ export class LdapService {
   }
 
   private async deleteJpegPhoto(dn: string): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     try {
       await client.modify(dn, {
         operation: 'delete',
@@ -303,7 +327,7 @@ export class LdapService {
   }
 
   async deleteUser(dn: string): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     await client.del(dn)
   }
 
@@ -379,7 +403,7 @@ export class LdapService {
    * previous display name.
    */
   private async renameCnUserToUid(user: LdapUserEntry, uid: string): Promise<string> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const newDn = uidUserDn(uid, this.config.usersDn)
     if (normalizeDn(user.dn) === normalizeDn(newDn)) return newDn
 
@@ -446,7 +470,7 @@ export class LdapService {
   }
 
   async createGroup(data: CreateGroupData): Promise<string> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const dn = `cn=${escapeDnComponent(data.slug)},${this.config.groupsDn}`
 
     // groupOfNames requires at least one member; use placeholder if empty
@@ -464,7 +488,7 @@ export class LdapService {
   }
 
   async updateGroup(dn: string, data: UpdateGroupData): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     const changes: Array<{
       operation: 'replace'
       modification: Record<string, string | string[]>
@@ -488,7 +512,7 @@ export class LdapService {
   }
 
   async deleteGroup(dn: string): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     await client.del(dn)
   }
 
@@ -497,7 +521,7 @@ export class LdapService {
    * dn must be of the form ou=<value>,... (e.g. ou=users,dc=example,dc=com).
    */
   async ensureOrganizationalUnit(dn: string): Promise<void> {
-    const client = this.ensureConnected()
+    const client = await this.getClient()
     try {
       const results = await client.search(dn, {
         scope: 'base',
@@ -571,4 +595,12 @@ function mapSearchEntryToGroup(entry: Record<string, unknown>): LdapGroupEntry {
     member: entry.member != null ? getArr('member') : undefined,
     owner: entry.owner != null ? getArr('owner') : undefined,
   }
+}
+
+/**
+ * ldapjs-client 0.1.7 drops its socket on close and exposes no public state for
+ * it; a missing socket means the next request would reconnect unbound.
+ */
+function socketClosed(client: LdapClient): boolean {
+  return (client as unknown as { _socket?: unknown })._socket == null
 }
